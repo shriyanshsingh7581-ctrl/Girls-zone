@@ -230,8 +230,10 @@ export const AdminPage: React.FC = () => {
               setLoginError('');
               try {
                 await loginAdminWithGoogle();
-              } catch {
-                setLoginError('Google sign-in popup closed. You can also sign in below.');
+              } catch (err: any) {
+                setLoginError(
+                  err?.message || 'Google sign-in popup closed. You can also sign in below.'
+                );
               }
             }}
             className="w-full py-3 px-4 rounded-xl bg-white hover:bg-[#FDF6F6] text-[#1E1116] border-2 border-[#1E1116]/15 hover:border-[#C89D7C] text-xs sm:text-sm font-semibold flex items-center justify-center gap-2.5 transition-all cursor-pointer"
@@ -1668,10 +1670,11 @@ export const AdminPage: React.FC = () => {
                               className="flex items-center gap-2 p-2 rounded-lg bg-[#FDF6F6] text-xs"
                             >
                               <img
-                                src={item.image}
+                                src={resolveImageUrl(item.image, item.category)}
                                 alt={item.name}
+                                onError={(e) => handleImageFallback(e, item.category)}
                                 referrerPolicy="no-referrer"
-                                className="w-10 h-10 rounded object-cover"
+                                className="w-10 h-10 rounded object-cover bg-[#FFFDFB]"
                               />
                               <div>
                                 <p className="font-semibold text-[#1E1116]">{item.name}</p>
@@ -2399,14 +2402,34 @@ export const AdminPage: React.FC = () => {
                       <h4 className="text-sm font-bold text-[#1E1116] truncate">{b.title}</h4>
                       <p className="text-xs text-[#1E1116]/60 truncate">{b.subtitle}</p>
                     </div>
-                    <button
-                      type="button"
-                      onClick={() => deleteBanner(b.id)}
-                      aria-label={`Delete banner ${b.title}`}
-                      className="p-2 rounded-lg text-red-600 hover:bg-red-50 cursor-pointer"
-                    >
-                      <Trash2 className="w-4 h-4" />
-                    </button>
+                    <div className="flex items-center gap-1.5 shrink-0">
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setEditingBannerId(b.id);
+                          setBannerTitle(b.title);
+                          setBannerSubtitle(b.subtitle || '');
+                          setBannerBadge(b.offerBadge || '');
+                          setBannerCtaText(b.ctaText || 'Shop Now');
+                          setBannerCtaCategory(b.ctaCategory || categories[0]?.name || 'Cosmetic Products');
+                          setBannerImage(b.image);
+                          setBannerOrder(String(b.order || 1));
+                          setBannerActive(b.active !== false);
+                        }}
+                        aria-label={`Edit banner ${b.title}`}
+                        className="p-2 rounded-lg border border-[#1E1116]/15 text-[#1E1116] hover:bg-[#FDF6F6] cursor-pointer"
+                      >
+                        <Edit3 className="w-4 h-4" />
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => deleteBanner(b.id)}
+                        aria-label={`Delete banner ${b.title}`}
+                        className="p-2 rounded-lg text-red-600 hover:bg-red-50 cursor-pointer"
+                      >
+                        <Trash2 className="w-4 h-4" />
+                      </button>
+                    </div>
                   </div>
                 ))}
               </div>

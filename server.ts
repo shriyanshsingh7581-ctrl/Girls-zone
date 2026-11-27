@@ -8,7 +8,7 @@ import {
   isValidRazorpayPaymentId,
   validateRazorpayOrderInput,
   verifyRazorpaySignature,
-} from './server-utils/razorpay';
+} from './server-utils/razorpay.ts';
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);

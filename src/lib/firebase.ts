@@ -14,7 +14,6 @@ import {
   doc,
   getDoc,
   getDocs,
-  getDocFromServer,
   setDoc,
   deleteDoc,
   onSnapshot,
@@ -77,16 +76,25 @@ export function handleFirestoreError(
   throw new Error(JSON.stringify(errInfo));
 }
 
-async function testConnection() {
-  try {
-    await getDocFromServer(doc(db, 'test', 'connection'));
-  } catch (error) {
-    if (error instanceof Error && error.message.includes('the client is offline')) {
-      console.error('Please check your Firebase configuration.');
-    }
+/**
+ * Recursively removes `undefined` object properties so Cloud Firestore never
+ * throws `Unsupported field value: undefined` (e.g. cart items without variants).
+ */
+export function stripUndefined<T>(value: T): T {
+  if (Array.isArray(value)) {
+    return value.map((item) => stripUndefined(item)) as unknown as T;
   }
+  if (value !== null && typeof value === 'object' && Object.getPrototypeOf(value) === Object.prototype) {
+    const cleaned: Record<string, any> = {};
+    for (const [k, v] of Object.entries(value)) {
+      if (v !== undefined) {
+        cleaned[k] = stripUndefined(v);
+      }
+    }
+    return cleaned as T;
+  }
+  return value;
 }
-testConnection();
 
 /**
  * Unified Real-Time Database Adapter (`ref`, `onValue`, `set`, `push`, `update`, `remove`, `get`)
@@ -164,10 +172,11 @@ export function onValue(
 export async function set(reference: DbReference, value: any): Promise<void> {
   const { collectionName, docId, path } = reference;
   try {
+    const sanitized = stripUndefined(value);
     if (docId) {
-      await setDoc(doc(db, collectionName, docId), value);
-    } else if (value && typeof value === 'object') {
-      const entries = Object.entries(value);
+      await setDoc(doc(db, collectionName, docId), sanitized);
+    } else if (sanitized && typeof sanitized === 'object') {
+      const entries = Object.entries(sanitized);
       await Promise.all(
         entries.map(([key, itemValue]) => setDoc(doc(db, collectionName, key), itemValue as any))
       );
@@ -181,7 +190,8 @@ export async function update(reference: DbReference, partialValue: Record<string
   const { collectionName, docId, path } = reference;
   try {
     if (docId) {
-      await setDoc(doc(db, collectionName, docId), partialValue, { merge: true });
+      const sanitized = stripUndefined(partialValue);
+      await setDoc(doc(db, collectionName, docId), sanitized, { merge: true });
     }
   } catch (error) {
     handleFirestoreError(error, OperationType.UPDATE, path);

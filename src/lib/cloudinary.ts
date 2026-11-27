@@ -140,7 +140,7 @@ function tryCloudinaryUpload(
 
     const xhr = new XMLHttpRequest();
     xhr.open('POST', CLOUDINARY_UPLOAD_URL, true);
-    xhr.timeout = 1800;
+    xhr.timeout = 8000;
 
     xhr.upload.onprogress = (event) => {
       if (event.lengthComputable && onProgress) {

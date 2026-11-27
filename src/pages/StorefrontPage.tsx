@@ -1,4 +1,5 @@
-import React, { useState, useMemo } from 'react';
+import React, { useState, useMemo, useEffect } from 'react';
+import { useLocation, useNavigate } from 'react-router-dom';
 import {
   Sparkles,
   SlidersHorizontal,
@@ -42,6 +43,20 @@ export const StorefrontPage: React.FC = () => {
   const [inStockOnly, setInStockOnly] = useState<boolean>(false);
   const [selectedProduct, setSelectedProduct] = useState<Product | null>(null);
   const [trackingOrderId, setTrackingOrderId] = useState<string | undefined>(undefined);
+  const location = useLocation();
+  const navigate = useNavigate();
+
+  useEffect(() => {
+    const navState = location.state as { category?: string; view?: 'home' | 'categories' | 'track' | 'wishlist' } | null;
+    if (!navState) return;
+    if (navState.view) {
+      setActiveView(navState.view);
+    } else if (navState.category) {
+      setSelectedCategory(navState.category);
+      setActiveView('home');
+    }
+    navigate('/', { replace: true, state: null });
+  }, [location.state, navigate]);
 
   const visibleCategories = useMemo(
     () => categories.filter((c) => c.visible),

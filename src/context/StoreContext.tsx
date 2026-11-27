@@ -1,4 +1,4 @@
-import React, { createContext, useContext, useEffect, useState } from 'react';
+import React, { createContext, useContext, useEffect, useRef, useState } from 'react';
 import {
   CartItem,
   Category,
@@ -304,6 +304,10 @@ export const StoreProvider: React.FC<{ children: React.ReactNode }> = ({ childre
     return sessionStorage.getItem('gz_admin_auth') === 'true';
   });
 
+  const storeConfigRef = useRef<StoreConfig>(storeConfig);
+  storeConfigRef.current = storeConfig;
+  const configWriteTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+
   // Sync Cart & Wishlist to localStorage
   useEffect(() => {
     try {
@@ -495,31 +499,31 @@ export const StoreProvider: React.FC<{ children: React.ReactNode }> = ({ childre
   // Cart Actions
   const addToCart = (product: Product, quantity = 1, selectedVariant?: string) => {
     const variant = selectedVariant || (product.variants?.length > 0 ? product.variants[0] : undefined);
+    const maxQty = product.stockQuantity > 0 ? product.stockQuantity : Number.POSITIVE_INFINITY;
     setCart((prev) => {
       const existingIndex = prev.findIndex(
         (item) => item.productId === product.id && item.selectedVariant === variant
       );
       if (existingIndex > -1) {
         const updated = [...prev];
+        const nextQty = Math.min(maxQty, updated[existingIndex].quantity + quantity);
         updated[existingIndex] = {
           ...updated[existingIndex],
-          quantity: updated[existingIndex].quantity + quantity,
+          quantity: Math.max(1, nextQty),
         };
         return updated;
       }
-      return [
-        ...prev,
-        {
-          productId: product.id,
-          name: product.name,
-          category: product.category,
-          price: product.price,
-          mrp: product.mrp,
-          image: resolveImageUrl(product.images?.[0], product.category),
-          quantity,
-          selectedVariant: variant,
-        },
-      ];
+      const nextItem: CartItem = {
+        productId: product.id,
+        name: product.name,
+        category: product.category,
+        price: product.price,
+        mrp: product.mrp,
+        image: resolveImageUrl(product.images?.[0], product.category),
+        quantity: Math.max(1, Math.min(maxQty, quantity)),
+        ...(variant !== undefined ? { selectedVariant: variant } : {}),
+      };
+      return [...prev, nextItem];
     });
   };
 
@@ -528,10 +532,16 @@ export const StoreProvider: React.FC<{ children: React.ReactNode }> = ({ childre
       removeFromCart(productId, selectedVariant);
       return;
     }
+    const matchingProduct = products.find((p) => p.id === productId);
+    const maxQty =
+      matchingProduct && matchingProduct.stockQuantity > 0
+        ? matchingProduct.stockQuantity
+        : Number.POSITIVE_INFINITY;
+    const clampedQty = Math.min(maxQty, quantity);
     setCart((prev) =>
       prev.map((item) =>
         item.productId === productId && item.selectedVariant === selectedVariant
-          ? { ...item, quantity }
+          ? { ...item, quantity: clampedQty }
           : item
       )
     );
@@ -852,11 +862,13 @@ export const StoreProvider: React.FC<{ children: React.ReactNode }> = ({ childre
       updatedAt: Date.now(),
     };
     await set(ref(db, `users/${currentCustomer.uid}`), updatedUser);
-    await set(ref(db, `phoneLookup/${cleanPhone}`), {
-      phone: cleanPhone,
-      email: currentCustomer.email,
-      uid: currentCustomer.uid,
-    });
+    if (cleanPhone.length === 10) {
+      await set(ref(db, `phoneLookup/${cleanPhone}`), {
+        phone: cleanPhone,
+        email: currentCustomer.email,
+        uid: currentCustomer.uid,
+      });
+    }
     setCurrentCustomer(updatedUser);
     localStorage.setItem('gz_customer', JSON.stringify(updatedUser));
   };
@@ -879,6 +891,10 @@ export const StoreProvider: React.FC<{ children: React.ReactNode }> = ({ childre
     deliveryCharge: number;
     totalAmount: number;
   }): Promise<Order> => {
+    if (cart.length === 0) {
+      throw new Error('Your shopping bag is empty. Please add a product before placing an order.');
+    }
+
     const now = Date.now();
     const maxExistingSeq = orders.reduce((max, o) => {
       const m = (o.orderNumber || '').match(/GZ-(\d+)/i);
@@ -898,6 +914,17 @@ export const StoreProvider: React.FC<{ children: React.ReactNode }> = ({ childre
         ? `Paid Online via Razorpay (Payment ID: ${params.razorpayPaymentId}) · Order received by Girlz Zone`
         : 'Order received by Girlz Zone';
 
+    const sanitizedItems: CartItem[] = cart.map((item) => ({
+      productId: item.productId,
+      name: item.name,
+      category: item.category,
+      price: item.price,
+      mrp: item.mrp,
+      image: item.image,
+      quantity: item.quantity,
+      ...(item.selectedVariant ? { selectedVariant: item.selectedVariant } : {}),
+    }));
+
     const newOrder: Order = {
       id: orderId,
       orderNumber,
@@ -912,7 +939,7 @@ export const StoreProvider: React.FC<{ children: React.ReactNode }> = ({ childre
       razorpayPaymentId: (params.razorpayPaymentId || '').slice(0, 100),
       razorpayOrderId: (params.razorpayOrderId || '').slice(0, 100),
       razorpaySignature: (params.razorpaySignature || '').slice(0, 200),
-      items: [...cart],
+      items: sanitizedItems,
       subtotal: Math.max(0, Number(params.subtotal) || 0),
       discountAmount: Math.max(0, Number(params.discountAmount) || 0),
       couponCode: params.couponCode || '',
@@ -937,16 +964,25 @@ export const StoreProvider: React.FC<{ children: React.ReactNode }> = ({ childre
 
     await set(ref(db, `orders/${orderId}`), newOrder);
 
-    // Decrement stock quantities for ordered items
-    for (const item of cart) {
-      const prod = products.find((p) => p.id === item.productId);
+    // Aggregate ordered quantities per product so multi-variant items decrement stock accurately
+    const qtyByProductId = new Map<string, number>();
+    for (const item of sanitizedItems) {
+      qtyByProductId.set(item.productId, (qtyByProductId.get(item.productId) || 0) + item.quantity);
+    }
+
+    for (const [productId, orderedQty] of qtyByProductId.entries()) {
+      const prod = products.find((p) => p.id === productId);
       if (prod) {
-        const nextQty = Math.max(0, (prod.stockQuantity || 0) - item.quantity);
-        await update(ref(db, `products/${prod.id}`), {
-          stockQuantity: nextQty,
-          inStock: nextQty > 0,
-          updatedAt: now,
-        });
+        const nextQty = Math.max(0, (prod.stockQuantity || 0) - orderedQty);
+        try {
+          await update(ref(db, `products/${prod.id}`), {
+            stockQuantity: nextQty,
+            inStock: nextQty > 0,
+            updatedAt: now,
+          });
+        } catch {
+          // Never block returning a confirmed/paid order if a background stock sync fails
+        }
       }
     }
 
@@ -979,12 +1015,30 @@ export const StoreProvider: React.FC<{ children: React.ReactNode }> = ({ childre
     const provider = new GoogleAuthProvider();
     provider.setCustomParameters({ prompt: 'select_account' });
     const cred = await signInWithPopup(auth, provider);
-    if (cred.user) {
+    const signedEmail = (cred.user?.email || '').trim().toLowerCase();
+    const allowedAdminEmails = new Set(
+      [
+        'shriyanshsingh7581@gmail.com',
+        (storeConfigRef.current.adminEmail || '').trim().toLowerCase(),
+        (storeConfigRef.current.adminId || '').trim().toLowerCase(),
+        'admin@girlzzone.com',
+      ].filter(Boolean)
+    );
+
+    if (cred.user && signedEmail && allowedAdminEmails.has(signedEmail)) {
       setIsAdminAuthenticated(true);
       sessionStorage.setItem('gz_admin_auth', 'true');
       return true;
     }
-    return false;
+
+    try {
+      await firebaseSignOut(auth);
+    } catch {
+      // Ignore signout error
+    }
+    throw new Error(
+      'This Google account is not authorized for Girlz Zone Admin access. Please sign in with the authorized owner Gmail or Admin ID & Password.'
+    );
   };
 
   const logoutAdmin = () => {
@@ -1185,16 +1239,15 @@ export const StoreProvider: React.FC<{ children: React.ReactNode }> = ({ childre
     const swapIdx = direction === 'UP' ? idx - 1 : idx + 1;
     if (swapIdx < 0 || swapIdx >= sorted.length) return;
 
-    const current = sorted[idx];
-    const target = sorted[swapIdx];
-    const currentOrder = idx + 1;
-    const targetOrder = swapIdx + 1;
+    const reordered = [...sorted];
+    const [moved] = reordered.splice(idx, 1);
+    reordered.splice(swapIdx, 0, moved);
 
-    const updatedCurrent: Category = { ...current, order: targetOrder };
-    const updatedTarget: Category = { ...target, order: currentOrder };
-
-    await set(ref(db, `categories/${updatedCurrent.id}`), updatedCurrent);
-    await set(ref(db, `categories/${updatedTarget.id}`), updatedTarget);
+    const normalized = reordered.map((cat, i) => ({ ...cat, order: i + 1 }));
+    setCategories(normalized);
+    await Promise.all(
+      normalized.map((cat) => set(ref(db, `categories/${cat.id}`), cat))
+    );
   };
 
   const restoreDefaultCategories = async () => {
@@ -1242,9 +1295,29 @@ export const StoreProvider: React.FC<{ children: React.ReactNode }> = ({ childre
   };
 
   const updateStoreConfig = async (newConfig: Partial<StoreConfig>) => {
-    const merged: StoreConfig = { ...storeConfig, ...newConfig };
+    const merged: StoreConfig = { ...storeConfigRef.current, ...newConfig };
+    storeConfigRef.current = merged;
     setStoreConfig(merged);
-    await set(ref(db, 'storeConfig/main'), merged);
+
+    if (configWriteTimerRef.current) {
+      clearTimeout(configWriteTimerRef.current);
+      configWriteTimerRef.current = null;
+    }
+
+    // Immediate write when saving full config (form submit) or boolean toggles; debounce rapid text typing
+    const isFullOrToggleUpdate =
+      Object.keys(newConfig).length > 2 ||
+      Object.values(newConfig).some((v) => typeof v === 'boolean');
+
+    if (isFullOrToggleUpdate) {
+      await set(ref(db, 'storeConfig/main'), merged);
+    } else {
+      configWriteTimerRef.current = setTimeout(() => {
+        set(ref(db, 'storeConfig/main'), storeConfigRef.current).catch(() => {
+          // Logged by handleFirestoreError
+        });
+      }, 350);
+    }
   };
 
   return (

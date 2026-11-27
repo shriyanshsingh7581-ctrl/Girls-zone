@@ -90,7 +90,7 @@ export const Navbar: React.FC<NavbarProps> = ({
 
       {/* Desktop Mega-Header (>= 768px) */}
       <header className="hidden md:block sticky top-0 z-40 bg-[#FFFDFB]/95 backdrop-blur-md border-b border-[#1E1116]/10">
-        <div className="max-w-7xl mx-auto px-6 h-20 flex items-center justify-between gap-8">
+        <div className="max-w-7xl mx-auto px-4 lg:px-6 h-20 flex items-center justify-between gap-3 lg:gap-5">
           {/* Zone 1: Single-line Brand Wordmark */}
           <button
             type="button"
@@ -98,13 +98,13 @@ export const Navbar: React.FC<NavbarProps> = ({
               setActiveView('home');
               setSelectedCategory('ALL');
             }}
-            className="text-3xl font-serif-luxury font-semibold tracking-tight text-[#1E1116] whitespace-nowrap shrink-0 cursor-pointer text-left"
+            className="text-2xl lg:text-3xl font-serif-luxury font-semibold tracking-tight text-[#1E1116] whitespace-nowrap shrink-0 cursor-pointer text-left"
           >
             {storeConfig.storeName || 'Girlz Zone'}
           </button>
 
           {/* Zone 2: Concise Single-Line Navigation Links */}
-          <nav className="flex items-center gap-6 text-sm font-medium text-[#1E1116]/80">
+          <nav className="flex items-center gap-4 lg:gap-5 text-xs lg:text-sm font-medium text-[#1E1116]/80 min-w-0">
             <button
               type="button"
               onClick={() => {
@@ -138,7 +138,7 @@ export const Navbar: React.FC<NavbarProps> = ({
                   setActiveView('home');
                   setSelectedCategory(cat.name);
                 }}
-                className={`hover:text-[#1E1116] transition-colors whitespace-nowrap shrink-0 pb-1 border-b-2 cursor-pointer ${
+                className={`hidden xl:inline-block hover:text-[#1E1116] transition-colors whitespace-nowrap shrink-0 pb-1 border-b-2 cursor-pointer ${
                   activeView === 'home' && selectedCategory === cat.name
                     ? 'border-[#C89D7C] text-[#1E1116] font-semibold'
                     : 'border-transparent'
@@ -161,8 +161,8 @@ export const Navbar: React.FC<NavbarProps> = ({
           </nav>
 
           {/* Zone 3: Search & Primary Utility Actions */}
-          <div className="flex items-center gap-4 shrink-0">
-            <div ref={searchRef} className="relative w-64">
+          <div className="flex items-center gap-2 lg:gap-3 shrink-0">
+            <div ref={searchRef} className="relative w-44 lg:w-52 xl:w-56">
               <div className="relative flex items-center">
                 <Search className="w-4 h-4 text-[#1E1116]/50 absolute left-3.5 pointer-events-none" />
                 <input

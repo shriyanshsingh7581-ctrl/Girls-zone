@@ -431,9 +431,10 @@ export const HeroSection: React.FC<HeroSectionProps> = ({
                     </span>
                   </div>
                   {secondaryBanner && (
-                    <div
+                    <button
+                      type="button"
                       onClick={() => onExploreClick(secondaryBanner.ctaCategory)}
-                      className="hidden md:block relative aspect-[16/10] bg-[#FDF6F6] overflow-hidden border border-[#1E1116]/10 cursor-pointer group"
+                      className="hidden md:block relative aspect-[16/10] bg-[#FDF6F6] overflow-hidden border border-[#1E1116]/10 cursor-pointer group text-left w-full"
                     >
                       <img
                         src={secondaryBanner.image}
@@ -444,7 +445,7 @@ export const HeroSection: React.FC<HeroSectionProps> = ({
                       <span className="absolute bottom-3 left-3 px-2.5 py-1 bg-[#FFFDFB]/90 text-[#1E1116] text-[10px] uppercase tracking-[0.18em] font-semibold">
                         Look II · {secondaryBanner.ctaCategory}
                       </span>
-                    </div>
+                    </button>
                   )}
                 </div>
               </div>

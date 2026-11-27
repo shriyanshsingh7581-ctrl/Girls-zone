@@ -870,13 +870,13 @@ export const LegalPoliciesPage: React.FC<LegalPoliciesPageProps> = ({ policyType
 
       {/* Storefront Footer with All 5 Legal & Policy Links */}
       <Footer
-        onSelectCategory={() => {
+        onSelectCategory={(category) => {
           window.scrollTo(0, 0);
-          navigate('/');
+          navigate('/', { state: { category } });
         }}
         onTrackOrderClick={() => {
           window.scrollTo(0, 0);
-          navigate('/');
+          navigate('/', { state: { view: 'track' } });
         }}
       />
     </div>

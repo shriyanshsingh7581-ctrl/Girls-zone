@@ -156,6 +156,7 @@ export const ProductModal: React.FC<ProductModalProps> = ({ product, onClose }) 
                 <div className="inline-flex items-center border border-[#1E1116]/15 rounded-lg bg-[#FDF6F6]">
                   <button
                     type="button"
+                    aria-label="Decrease quantity"
                     onClick={() => setQuantity((q) => Math.max(1, q - 1))}
                     className="w-9 h-9 flex items-center justify-center text-sm font-bold text-[#1E1116] cursor-pointer"
                   >
@@ -166,12 +167,23 @@ export const ProductModal: React.FC<ProductModalProps> = ({ product, onClose }) 
                   </span>
                   <button
                     type="button"
-                    onClick={() => setQuantity((q) => q + 1)}
-                    className="w-9 h-9 flex items-center justify-center text-sm font-bold text-[#1E1116] cursor-pointer"
+                    aria-label="Increase quantity"
+                    disabled={product.stockQuantity > 0 && quantity >= product.stockQuantity}
+                    onClick={() =>
+                      setQuantity((q) =>
+                        product.stockQuantity > 0 ? Math.min(product.stockQuantity, q + 1) : q + 1
+                      )
+                    }
+                    className="w-9 h-9 flex items-center justify-center text-sm font-bold text-[#1E1116] cursor-pointer disabled:opacity-35 disabled:cursor-not-allowed"
                   >
                     +
                   </button>
                 </div>
+                {product.inStock && product.stockQuantity > 0 && product.stockQuantity <= 5 && (
+                  <span className="text-[11px] font-medium text-amber-700">
+                    Only {product.stockQuantity} left
+                  </span>
+                )}
               </div>
 
               {product.description && (

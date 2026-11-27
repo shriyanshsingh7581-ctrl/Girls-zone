@@ -42,6 +42,7 @@ const EMPTY_ADDRESS: DeliveryAddress = {
 export const CartDrawer: React.FC<CartDrawerProps> = ({ onViewOrderTracking }) => {
   const {
     cart,
+    products,
     isCartOpen,
     setIsCartOpen,
     updateCartQuantity,
@@ -89,6 +90,19 @@ export const CartDrawer: React.FC<CartDrawerProps> = ({ onViewOrderTracking }) =
     }
   }, [currentCustomer]);
 
+  // Keep paymentMode synced if admin toggles Razorpay or COD availability in real time
+  useEffect(() => {
+    const rzpAllowed = storeConfig.razorpayEnabled !== false;
+    const codAllowed = storeConfig.codEnabled !== false;
+    if (paymentMode === 'Razorpay Online (UPI / Cards / NetBanking)' && !rzpAllowed) {
+      setPaymentMode(codAllowed ? 'Cash on Delivery' : 'UPI / Online via WhatsApp');
+    } else if (paymentMode === 'Cash on Delivery' && !codAllowed) {
+      setPaymentMode(
+        rzpAllowed ? 'Razorpay Online (UPI / Cards / NetBanking)' : 'UPI / Online via WhatsApp'
+      );
+    }
+  }, [storeConfig.razorpayEnabled, storeConfig.codEnabled, paymentMode]);
+
   // Auto-apply selectedPromoCode when selected from Storefront banner
   useEffect(() => {
     if (selectedPromoCode) {
@@ -97,15 +111,34 @@ export const CartDrawer: React.FC<CartDrawerProps> = ({ onViewOrderTracking }) =
         (c) => c.code.toUpperCase() === selectedPromoCode.toUpperCase() && c.active
       );
       if (found) {
-        setAppliedCouponCode(found.code);
-        setCouponFeedback({
-          type: 'ok',
-          msg: `Promo code ${found.code} applied!`,
-        });
+        const currentSubtotal = cart.reduce((sum, item) => sum + item.price * item.quantity, 0);
+        if (currentSubtotal === 0) {
+          setAppliedCouponCode('');
+          setCouponFeedback({
+            type: 'err',
+            msg: `Add products to your bag first to apply promo code ${found.code}.`,
+          });
+        } else if (currentSubtotal < found.minOrderAmount) {
+          setAppliedCouponCode('');
+          setCouponFeedback({
+            type: 'err',
+            msg: `Add ₹${found.minOrderAmount - currentSubtotal} more to use ${found.code} (Min order: ₹${found.minOrderAmount}).`,
+          });
+        } else {
+          setAppliedCouponCode(found.code);
+          const savedAmt =
+            found.type === 'PERCENT'
+              ? Math.round((currentSubtotal * found.value) / 100)
+              : Math.min(currentSubtotal, found.value);
+          setCouponFeedback({
+            type: 'ok',
+            msg: `Promo code ${found.code} applied! You saved ₹${savedAmt}!`,
+          });
+        }
       }
       setSelectedPromoCode('');
     }
-  }, [selectedPromoCode, coupons, setSelectedPromoCode]);
+  }, [selectedPromoCode, coupons, cart, setSelectedPromoCode]);
 
   if (!isCartOpen) return null;
 
@@ -449,6 +482,10 @@ export const CartDrawer: React.FC<CartDrawerProps> = ({ onViewOrderTracking }) =
                           </span>
                           <button
                             type="button"
+                            disabled={(() => {
+                              const prod = products.find((p) => p.id === item.productId);
+                              return Boolean(prod && prod.stockQuantity > 0 && item.quantity >= prod.stockQuantity);
+                            })()}
                             onClick={() =>
                               updateCartQuantity(
                                 item.productId,
@@ -457,7 +494,7 @@ export const CartDrawer: React.FC<CartDrawerProps> = ({ onViewOrderTracking }) =
                               )
                             }
                             aria-label={`Increase quantity of ${item.name}`}
-                            className="w-7 h-7 flex items-center justify-center text-xs font-bold cursor-pointer"
+                            className="w-7 h-7 flex items-center justify-center text-xs font-bold cursor-pointer disabled:opacity-35 disabled:cursor-not-allowed"
                           >
                             +
                           </button>
