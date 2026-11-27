@@ -186,11 +186,15 @@ export async function initiateRazorpayPayment(
               razorpay_signature: signature,
             }),
           });
-          if (verifyRes.ok) {
-            const verifyData = await verifyRes.json();
-            if (verifyData && verifyData.verified === false) {
+          const verifyData = await verifyRes.json().catch(() => null);
+          if (!verifyRes.ok || (verifyData && verifyData.verified === false)) {
+            if (verifyRes.status !== 404) {
               settled = true;
-              reject(new Error(verifyData.error || 'Payment signature verification failed.'));
+              reject(
+                new Error(
+                  verifyData?.error || 'Payment signature verification failed. Please contact support.'
+                )
+              );
               return;
             }
           }
